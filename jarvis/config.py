@@ -15,11 +15,12 @@ class Config:
     OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
     DEFAULT_MODEL = os.getenv("DEFAULT_MODEL", "gemini-3.8-flash")
 
-    # Voice Settings
+    # Voice Settings (ElevenLabs)
     VOICE_ENABLED = os.getenv("VOICE_ENABLED", "True").lower() == "true"
     ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
-    ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "AyRPttdqoCVGu6Ae3lPx")
-    TTS_VOICE = os.getenv("TTS_VOICE", "en-US-ChristopherNeural")
+    ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "DILxRymqpFvk807E7A8C") # Mehedi - Calm Bangla Narrator
+    ELEVENLABS_SECONDARY_VOICE_ID = os.getenv("ELEVENLABS_SECONDARY_VOICE_ID", "rjzfuMqaVXKNgQQStSXa") # Sumon - Bangla
+    TTS_VOICE = os.getenv("TTS_VOICE", "bn-BD-PradeepNeural")
 
     # Social Media Keys
     FB_PAGE_ACCESS_TOKEN = os.getenv("FB_PAGE_ACCESS_TOKEN", "")

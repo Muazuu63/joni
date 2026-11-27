@@ -7,13 +7,14 @@ import asyncio
 from jarvis.config import Config
 
 class VoiceEngine:
-    """Manages Text-to-Speech (TTS) using ElevenLabs with smart fallback and direct audio bytes"""
+    """Manages Text-to-Speech (TTS) using ElevenLabs Bangla Voices with smart fallback"""
 
     def __init__(self):
         self.enabled = Config.VOICE_ENABLED
         self.eleven_key = Config.ELEVENLABS_API_KEY
-        self.eleven_voice = Config.ELEVENLABS_VOICE_ID
-        self.default_eleven_voice = "pNInz6obpgDQGcFmaJgB" # Adam (Jarvis-style deep voice)
+        self.primary_voice = Config.ELEVENLABS_VOICE_ID           # DILxRymqpFvk807E7A8C (Mehedi - Bangla)
+        self.secondary_voice = Config.ELEVENLABS_SECONDARY_VOICE_ID # rjzfuMqaVXKNgQQStSXa (Sumon - Bangla)
+        self.default_eleven_voice = "pNInz6obpgDQGcFmaJgB"        # Adam
         self.edge_voice = Config.TTS_VOICE
 
     def get_audio_bytes(self, text: str) -> bytes:
@@ -21,9 +22,10 @@ class VoiceEngine:
         if not text.strip():
             return b""
 
-        # 1. ElevenLabs
+        # 1. ElevenLabs: Try configured Bangla voices
         if self.eleven_key:
-            for vid in [self.default_eleven_voice, self.eleven_voice]:
+            voice_priority = [self.primary_voice, self.secondary_voice, "AyRPttdqoCVGu6Ae3lPx", self.default_eleven_voice]
+            for vid in voice_priority:
                 if not vid:
                     continue
                 try:
@@ -41,17 +43,19 @@ class VoiceEngine:
                             "similarity_boost": 0.75
                         }
                     }
-                    resp = requests.post(url, json=payload, headers=headers, timeout=12)
+                    resp = requests.post(url, json=payload, headers=headers, timeout=10)
                     if resp.status_code == 200 and len(resp.content) > 100:
                         return resp.content
                 except Exception:
                     pass
 
-        # 2. Edge-TTS Fallback
+        # 2. Edge-TTS Fallback (Ultra High-Quality Bengali Neural Voice)
         try:
             import edge_tts
             async def generate():
-                communicate = edge_tts.Communicate(text, "bn-BD-PradeepNeural" if any(ord(c) > 0x0980 and ord(c) < 0x09FF for c in text) else self.edge_voice)
+                # Uses bn-BD-PradeepNeural for Bengali or configured voice
+                selected_voice = "bn-BD-PradeepNeural" if any(ord(c) > 0x0980 and ord(c) < 0x09FF for c in text) else self.edge_voice
+                communicate = edge_tts.Communicate(text, selected_voice)
                 data = b""
                 async for chunk in communicate.stream():
                     if chunk["type"] == "audio":
