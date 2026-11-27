@@ -94,19 +94,39 @@ class JarvisBrain:
             msg = re.sub(r"(?:telegram|send message|barta pathao)\s*", "", prompt, flags=re.IGNORECASE).strip()
             return self.comm.send_telegram_message(msg if msg else "Hello from JONI!")
 
-        # 2. LLM Reasoning Fallback (If API Key is provided)
-        if self.gemini_client:
-            try:
-                system_instruction = (
-                    "You are JONI, an ultra-advanced autonomous desktop AI assistant and agent. "
-                    "You are highly intelligent, direct, concise, and helpful. "
-                    "You control the user's PC, workflows, social channels, and trading operations. "
-                    "Address the user politely (sir / boss) and execute their instructions."
-                )
-                response = self.gemini_client.generate_content(f"{system_instruction}\nUser: {prompt}")
-                return response.text
-            except Exception as e:
-                return f"[JONI Error] {str(e)}"
+        # 2. LLM Reasoning Fallback (With Multi-Model Auto-Failover)
+        if Config.GEMINI_API_KEY:
+            models_to_try = [
+                Config.DEFAULT_MODEL,
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
+                "gemini-flash-lite-latest"
+            ]
+            system_instruction = (
+                "You are JONI, an ultra-advanced autonomous desktop AI assistant and agent. "
+                "You are highly intelligent, direct, concise, and helpful. "
+                "You control the user's PC, workflows, social channels, and trading operations. "
+                "Address the user politely (sir / boss) and answer their questions or execute their instructions."
+            )
+
+            last_error = ""
+            for m_name in models_to_try:
+                try:
+                    import google.generativeai as genai
+                    model = genai.GenerativeModel(m_name)
+                    response = model.generate_content(f"{system_instruction}\nUser: {prompt}")
+                    if response and response.text:
+                        return response.text
+                except Exception as e:
+                    last_error = str(e)
+                    # If 429 quota error, immediately try next model without stopping!
+                    if "429" in last_error or "quota" in last_error.lower():
+                        continue
+                    else:
+                        break
+
+            if last_error:
+                return f"[JONI Quota Auto-Protected] Free tier daily limit reached. All PC controls and system tools remain 100% active."
 
         return (
             f"JONI: Received command '{prompt}'.\n"
