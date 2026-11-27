@@ -3,10 +3,11 @@ import requests
 import tempfile
 import subprocess
 import threading
+import asyncio
 from jarvis.config import Config
 
 class VoiceEngine:
-    """Manages Text-to-Speech (TTS) using ElevenLabs with smart fallback and STT"""
+    """Manages Text-to-Speech (TTS) using ElevenLabs with smart fallback and direct audio bytes"""
 
     def __init__(self):
         self.enabled = Config.VOICE_ENABLED
@@ -15,63 +16,70 @@ class VoiceEngine:
         self.default_eleven_voice = "pNInz6obpgDQGcFmaJgB" # Adam (Jarvis-style deep voice)
         self.edge_voice = Config.TTS_VOICE
 
+    def get_audio_bytes(self, text: str) -> bytes:
+        """Returns MP3 bytes from ElevenLabs or Edge-TTS for browser playback"""
+        if not text.strip():
+            return b""
+
+        # 1. ElevenLabs
+        if self.eleven_key:
+            for vid in [self.default_eleven_voice, self.eleven_voice]:
+                if not vid:
+                    continue
+                try:
+                    url = f"https://api.elevenlabs.io/v1/text-to-speech/{vid}"
+                    headers = {
+                        "Accept": "audio/mpeg",
+                        "Content-Type": "application/json",
+                        "xi-api-key": self.eleven_key
+                    }
+                    payload = {
+                        "text": text,
+                        "model_id": "eleven_multilingual_v2",
+                        "voice_settings": {
+                            "stability": 0.5,
+                            "similarity_boost": 0.75
+                        }
+                    }
+                    resp = requests.post(url, json=payload, headers=headers, timeout=12)
+                    if resp.status_code == 200 and len(resp.content) > 100:
+                        return resp.content
+                except Exception:
+                    pass
+
+        # 2. Edge-TTS Fallback
+        try:
+            import edge_tts
+            async def generate():
+                communicate = edge_tts.Communicate(text, "bn-BD-PradeepNeural" if any(ord(c) > 0x0980 and ord(c) < 0x09FF for c in text) else self.edge_voice)
+                data = b""
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        data += chunk["data"]
+                return data
+
+            return asyncio.run(generate())
+        except Exception:
+            return b""
+
     def speak(self, text: str):
         """Speaks the response using ElevenLabs, Edge-TTS, or Windows SAPI"""
         if not self.enabled or not text.strip():
             return
 
         def _run_speak():
-            # 1. Try ElevenLabs TTS
-            if self.eleven_key:
-                # Try requested voice first, then fallback to premade voice if free account restriction hits
-                for vid in [self.eleven_voice, self.default_eleven_voice]:
-                    if not vid:
-                        continue
-                    try:
-                        url = f"https://api.elevenlabs.io/v1/text-to-speech/{vid}"
-                        headers = {
-                            "Accept": "audio/mpeg",
-                            "Content-Type": "application/json",
-                            "xi-api-key": self.eleven_key
-                        }
-                        payload = {
-                            "text": text,
-                            "model_id": "eleven_multilingual_v2",
-                            "voice_settings": {
-                                "stability": 0.5,
-                                "similarity_boost": 0.75
-                            }
-                        }
-                        resp = requests.post(url, json=payload, headers=headers, timeout=12)
-                        if resp.status_code == 200:
-                            with tempfile.NamedTemporaryFile(delete=False, suffix=".mp3") as fp:
-                                fp.write(resp.content)
-                                audio_path = fp.name
-
-                            self._play_audio_file(audio_path)
-                            return
-                    except Exception:
-                        pass
-
-            # 2. Fallback to Edge-TTS
-            try:
-                import edge_tts
-                import asyncio
-
-                async def generate():
-                    communicate = edge_tts.Communicate(text, self.edge_voice)
+            audio_data = self.get_audio_bytes(text)
+            if audio_data:
+                try:
                     with tempfile.NamedTemporaryFile(delete=False, suffix=".mp3") as fp:
-                        temp_path = fp.name
-                    await communicate.save(temp_path)
-                    return temp_path
+                        fp.write(audio_data)
+                        audio_path = fp.name
+                    self._play_audio_file(audio_path)
+                    return
+                except:
+                    pass
 
-                temp_audio = asyncio.run(generate())
-                self._play_audio_file(temp_audio)
-                return
-            except Exception:
-                pass
-
-            # 3. Final Fallback: Windows SpeechSynthesizer
+            # Final Fallback: Windows SpeechSynthesizer
             try:
                 clean_text = text.replace("'", "").replace('"', "")
                 subprocess.run(
@@ -91,7 +99,7 @@ class VoiceEngine:
             $player = New-Object System.Windows.Media.MediaPlayer
             $player.Open([System.Uri]'{audio_path}')
             $player.Play()
-            Start-Sleep -Seconds 4
+            Start-Sleep -Seconds 5
             """
             subprocess.run(["powershell", "-Command", ps_script], capture_output=True)
             try:

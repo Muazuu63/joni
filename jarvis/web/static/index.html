@@ -22,7 +22,13 @@
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      user-select: none;
+    }
+
+    /* Allow easy text selection & copying */
+    .terminal-box, .terminal-msg, .terminal-msg *, input, textarea, code {
+      user-select: text !important;
+      -webkit-user-select: text !important;
+      cursor: text;
     }
 
     body {
@@ -558,8 +564,20 @@
         });
         const data = await res.json();
         appendMessage('joni', 'JONI: ' + data.response);
-        // Browser Audio voice feedback
-        speakInBrowser(data.response.split('\n')[0].substring(0, 150));
+        // Play ElevenLabs Neural Voice directly in browser
+        if (data.audio_base64) {
+          try {
+            const snd = new Audio("data:audio/mp3;base64," + data.audio_base64);
+            snd.play().catch(e => {
+              console.log('Autoplay policy, falling back:', e);
+              speakInBrowser(data.response.split('\n')[0].substring(0, 150));
+            });
+          } catch(err) {
+            speakInBrowser(data.response.split('\n')[0].substring(0, 150));
+          }
+        } else {
+          speakInBrowser(data.response.split('\n')[0].substring(0, 150));
+        }
       } catch (err) {
         appendMessage('system', '[ERROR] Failed to communicate with core.');
       } finally {
@@ -576,8 +594,11 @@
     let currentLang = 'en-US';
 
     function testSound() {
-      speakInBrowser("Voice synthesizer is online, clear and fully functional, sir.");
-      appendMessage('system', '[SOUND TEST] Playing test voice through browser speakers...');
+      appendMessage('system', '[SOUND TEST] Playing voice synthesis test...');
+      const audio = new Audio('/api/audio?text=' + encodeURIComponent('Voice synthesizer is online, clear and fully functional, sir.'));
+      audio.play().catch(e => {
+        speakInBrowser("Voice synthesizer is online, clear and fully functional, sir.");
+      });
     }
 
     function toggleLanguage() {
@@ -714,7 +735,12 @@
         const res = await fetch('/api/action/' + action, {method: 'POST'});
         const data = await res.json();
         appendMessage('joni', 'JONI: ' + data.result);
-        speakInBrowser(data.result.split('\n')[0].substring(0, 100));
+        if (data.audio_base64) {
+          const snd = new Audio("data:audio/mp3;base64," + data.audio_base64);
+          snd.play().catch(e => speakInBrowser(data.result.split('\n')[0].substring(0, 100)));
+        } else {
+          speakInBrowser(data.result.split('\n')[0].substring(0, 100));
+        }
       } catch (err) {
         appendMessage('system', '[ERROR] Action trigger failed.');
       }
@@ -724,7 +750,36 @@
       const box = document.getElementById('terminal-box');
       const div = document.createElement('div');
       div.className = 'terminal-msg ' + role;
-      div.innerText = text;
+      div.style.display = 'flex';
+      div.style.justifyContent = 'space-between';
+      div.style.alignItems = 'flex-start';
+      div.style.gap = '10px';
+
+      const contentSpan = document.createElement('span');
+      contentSpan.innerText = text;
+      contentSpan.style.flex = '1';
+      div.appendChild(contentSpan);
+
+      if (role === 'joni') {
+        const copyBtn = document.createElement('button');
+        copyBtn.innerText = '📋 COPY';
+        copyBtn.style.background = 'rgba(0, 243, 255, 0.15)';
+        copyBtn.style.border = '1px solid var(--cyan)';
+        copyBtn.style.color = 'var(--cyan)';
+        copyBtn.style.borderRadius = '4px';
+        copyBtn.style.cursor = 'pointer';
+        copyBtn.style.fontSize = '10px';
+        copyBtn.style.padding = '2px 8px';
+        copyBtn.style.whiteSpace = 'nowrap';
+        copyBtn.onclick = function() {
+          const rawText = text.replace(/^JONI:\s*/, '');
+          navigator.clipboard.writeText(rawText);
+          copyBtn.innerText = 'COPIED!';
+          setTimeout(() => copyBtn.innerText = '📋 COPY', 1500);
+        };
+        div.appendChild(copyBtn);
+      }
+
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
     }

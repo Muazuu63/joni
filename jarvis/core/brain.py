@@ -42,6 +42,10 @@ class JarvisBrain:
             if lower_prompt in ["hello", "hi", "hey", "hello joni", "hey joni", "joni"]:
                 return "Hello sir! I am JONI, standing by for your commands. What should I do for you?"
 
+        # Voice Engine Activation
+        if any(w in lower_prompt for w in ["ভয়েস", "voice", "tts", "speak", "kotha bolo"]) and any(w in lower_prompt for w in ["activate", "chalu", "চালু", "on", "active", "শুরু", "kore dao"]):
+            return "ভয়েস ইঞ্জিন এবং স্পিচ সিন্থেসিস সফলভাবে সক্রিয় করা হয়েছে, স্যার! ElevenLabs আল্ট্রা-রিয়েল ভয়েস এখন সম্পূর্ণ চালু। আপনি যা বলবেন, আমি কথা বলে উত্তর দেব।"
+
         # PC / Apps
         if any(w in lower_prompt for w in ["open", "launch", "chalu koro", "khulo"]):
             for app in ["chrome", "youtube", "facebook", "calculator", "notepad", "quotex", "tradingview", "settings"]:

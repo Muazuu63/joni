@@ -1,7 +1,8 @@
 import os
+import base64
 import webbrowser
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -56,14 +57,26 @@ async def execute_command(req: CommandRequest):
     # Execute through JONI Brain
     reply = brain.think_and_act(prompt)
     
-    # Speak first part
-    summary = reply.split("\n")[0][:120]
+    # Generate direct MP3 audio bytes for browser playback
+    summary = reply.split("\n")[0][:200]
+    audio_bytes = voice.get_audio_bytes(summary)
+    audio_b64 = base64.b64encode(audio_bytes).decode("utf-8") if audio_bytes else None
+
+    # Also speak out of PC background speakers if enabled
     voice.speak(summary)
 
     return {
         "command": prompt,
-        "response": reply
+        "response": reply,
+        "audio_base64": audio_b64
     }
+
+@app.get("/api/audio")
+async def stream_audio(text: str = "Voice system test"):
+    audio_bytes = voice.get_audio_bytes(text)
+    if audio_bytes:
+        return Response(content=audio_bytes, media_type="audio/mpeg")
+    return Response(status_code=404)
 
 @app.post("/api/action/{action_name}")
 async def quick_action(action_name: str):
@@ -82,16 +95,16 @@ async def quick_action(action_name: str):
     else:
         res = brain.pc.open_application(action)
 
-    voice.speak(res.split("\n")[0][:80])
-    return {"action": action, "result": res}
+    summary = res.split("\n")[0][:150]
+    audio_bytes = voice.get_audio_bytes(summary)
+    audio_b64 = base64.b64encode(audio_bytes).decode("utf-8") if audio_bytes else None
+
+    return {
+        "action": action,
+        "result": res,
+        "audio_base64": audio_b64
+    }
 
 if __name__ == "__main__":
     import uvicorn
-    # Open browser automatically after 1 second
-    import threading, time
-    def _open_browser():
-        time.sleep(1.5)
-        webbrowser.open("http://localhost:8000")
-    threading.Thread(target=_open_browser, daemon=True).start()
-
     uvicorn.run("jarvis.web.app:app", host="0.0.0.0", port=8000, reload=False)
