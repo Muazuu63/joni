@@ -7,29 +7,73 @@ import asyncio
 from jarvis.config import Config
 
 class VoiceEngine:
-    """Manages Text-to-Speech (TTS) using ElevenLabs Bangla Voices with smart fallback"""
+    """Manages Text-to-Speech (TTS) with authentic native Bengali pronunciation and smart routing"""
 
     def __init__(self):
         self.enabled = Config.VOICE_ENABLED
         self.eleven_key = Config.ELEVENLABS_API_KEY
-        self.primary_voice = Config.ELEVENLABS_VOICE_ID           # DILxRymqpFvk807E7A8C (Mehedi - Bangla)
-        self.secondary_voice = Config.ELEVENLABS_SECONDARY_VOICE_ID # rjzfuMqaVXKNgQQStSXa (Sumon - Bangla)
-        self.default_eleven_voice = "pNInz6obpgDQGcFmaJgB"        # Adam
-        self.edge_voice = Config.TTS_VOICE
+        self.primary_voice = Config.ELEVENLABS_VOICE_ID           # DILxRymqpFvk807E7A8C
+        self.secondary_voice = Config.ELEVENLABS_SECONDARY_VOICE_ID # rjzfuMqaVXKNgQQStSXa
+        self.default_eleven_voice = "pNInz6obpgDQGcFmaJgB"        # Adam (English only)
+        self.bangla_neural_voice = "bn-BD-PradeepNeural"         # High-clarity Bangladeshi native male voice
+        self.english_neural_voice = Config.TTS_VOICE
+
+    def _is_bengali_text(self, text: str) -> bool:
+        """Detects if text contains Bengali characters"""
+        return any(0x0980 <= ord(c) <= 0x09FF for c in text)
 
     def get_audio_bytes(self, text: str) -> bytes:
-        """Returns MP3 bytes from ElevenLabs or Edge-TTS for browser playback"""
+        """Returns MP3 bytes with natural pronunciation tailored to language"""
         if not text.strip():
             return b""
 
-        # 1. ElevenLabs: Try configured Bangla voices
-        if self.eleven_key:
-            voice_priority = [self.primary_voice, self.secondary_voice, "AyRPttdqoCVGu6Ae3lPx", self.default_eleven_voice]
-            for vid in voice_priority:
-                if not vid:
-                    continue
+        is_bangla = self._is_bengali_text(text)
+
+        # 1. If text is Bengali: Prefer Native Bengali Neural Engine for 100% accurate native pronunciation
+        if is_bangla:
+            # First try ElevenLabs ONLY if primary Bangla voice is verified
+            if self.eleven_key and self.primary_voice:
+                for vid in [self.primary_voice, self.secondary_voice]:
+                    try:
+                        url = f"https://api.elevenlabs.io/v1/text-to-speech/{vid}"
+                        headers = {
+                            "Accept": "audio/mpeg",
+                            "Content-Type": "application/json",
+                            "xi-api-key": self.eleven_key
+                        }
+                        payload = {
+                            "text": text,
+                            "model_id": "eleven_multilingual_v2",
+                            "voice_settings": {"stability": 0.5, "similarity_boost": 0.75}
+                        }
+                        resp = requests.post(url, json=payload, headers=headers, timeout=8)
+                        if resp.status_code == 200 and len(resp.content) > 1000:
+                            return resp.content
+                    except Exception:
+                        pass
+
+            # Primary Natural Bengali Engine: Microsoft Native BD Neural Voice (Flawless, authentic accent)
+            try:
+                import edge_tts
+                async def generate_bangla():
+                    communicate = edge_tts.Communicate(text, self.bangla_neural_voice, rate="+2%", pitch="-1Hz")
+                    data = b""
+                    async for chunk in communicate.stream():
+                        if chunk["type"] == "audio":
+                            data += chunk["data"]
+                    return data
+
+                audio_data = asyncio.run(generate_bangla())
+                if audio_data and len(audio_data) > 500:
+                    return audio_data
+            except Exception:
+                pass
+
+        # 2. If text is English: Use ElevenLabs Adam / English Neural Voice
+        else:
+            if self.eleven_key:
                 try:
-                    url = f"https://api.elevenlabs.io/v1/text-to-speech/{vid}"
+                    url = f"https://api.elevenlabs.io/v1/text-to-speech/{self.default_eleven_voice}"
                     headers = {
                         "Accept": "audio/mpeg",
                         "Content-Type": "application/json",
@@ -38,36 +82,32 @@ class VoiceEngine:
                     payload = {
                         "text": text,
                         "model_id": "eleven_multilingual_v2",
-                        "voice_settings": {
-                            "stability": 0.5,
-                            "similarity_boost": 0.75
-                        }
+                        "voice_settings": {"stability": 0.5, "similarity_boost": 0.75}
                     }
-                    resp = requests.post(url, json=payload, headers=headers, timeout=10)
-                    if resp.status_code == 200 and len(resp.content) > 100:
+                    resp = requests.post(url, json=payload, headers=headers, timeout=8)
+                    if resp.status_code == 200 and len(resp.content) > 1000:
                         return resp.content
                 except Exception:
                     pass
 
-        # 2. Edge-TTS Fallback (Ultra High-Quality Bengali Neural Voice)
-        try:
-            import edge_tts
-            async def generate():
-                # Uses bn-BD-PradeepNeural for Bengali or configured voice
-                selected_voice = "bn-BD-PradeepNeural" if any(ord(c) > 0x0980 and ord(c) < 0x09FF for c in text) else self.edge_voice
-                communicate = edge_tts.Communicate(text, selected_voice)
-                data = b""
-                async for chunk in communicate.stream():
-                    if chunk["type"] == "audio":
-                        data += chunk["data"]
-                return data
+            # Fallback English Neural
+            try:
+                import edge_tts
+                async def generate_en():
+                    communicate = edge_tts.Communicate(text, self.english_neural_voice)
+                    data = b""
+                    async for chunk in communicate.stream():
+                        if chunk["type"] == "audio":
+                            data += chunk["data"]
+                    return data
+                return asyncio.run(generate_en())
+            except Exception:
+                pass
 
-            return asyncio.run(generate())
-        except Exception:
-            return b""
+        return b""
 
     def speak(self, text: str):
-        """Speaks the response using ElevenLabs, Edge-TTS, or Windows SAPI"""
+        """Speaks the response using audio bytes and background player"""
         if not self.enabled or not text.strip():
             return
 
@@ -83,7 +123,7 @@ class VoiceEngine:
                 except:
                     pass
 
-            # Final Fallback: Windows SpeechSynthesizer
+            # Windows Speech Fallback
             try:
                 clean_text = text.replace("'", "").replace('"', "")
                 subprocess.run(
