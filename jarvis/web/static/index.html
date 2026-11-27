@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JONI - Autonomous AI Desktop Interface</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --cyan: #00f3ff;
+      --cyan-glow: rgba(0, 243, 255, 0.4);
+      --dark-bg: #030811;
+      --card-bg: rgba(6, 20, 36, 0.7);
+      --border-cyan: rgba(0, 243, 255, 0.25);
+      --accent: #ff0055;
+      --text-main: #e2f1f8;
+      --text-muted: #5e849c;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background: radial-gradient(circle at 50% 30%, #06182c 0%, var(--dark-bg) 80%);
+      color: var(--text-main);
+      font-family: 'Rajdhani', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Grid Overlay */
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px),
+                  linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20px 40px;
+      border-bottom: 1px solid var(--border-cyan);
+      background: rgba(3, 8, 17, 0.8);
+      backdrop-filter: blur(10px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+
+    .brand h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 5px;
+      color: var(--cyan);
+      text-shadow: 0 0 15px var(--cyan);
+    }
+
+    .brand .badge {
+      font-size: 11px;
+      background: rgba(0, 243, 255, 0.15);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .system-clock {
+      font-family: 'Orbitron', sans-serif;
+      color: var(--cyan);
+      font-size: 16px;
+      letter-spacing: 2px;
+    }
+
+    /* Main Container */
+    main {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 30px 20px;
+      display: grid;
+      grid-template-columns: 320px 1fr 340px;
+      gap: 25px;
+    }
+
+    @media (max-width: 1100px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Glass Cards */
+    .hud-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-cyan);
+      border-radius: 12px;
+      padding: 20px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), inset 0 0 15px rgba(0, 243, 255, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      position: relative;
+    }
+
+    .hud-card::before {
+      content: "";
+      position: absolute;
+      top: -1px; left: 10px; right: 10px; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    }
+
+    .card-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 14px;
+      letter-spacing: 3px;
+      color: var(--cyan);
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Core Hologram / Arc Reactor */
+    .core-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 30px 0;
+    }
+
+    .arc-reactor {
+      width: 200px;
+      height: 200px;
+      border-radius: 50%;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 40px var(--cyan-glow), inset 0 0 40px var(--cyan-glow);
+      border: 2px dashed rgba(0, 243, 255, 0.4);
+      animation: rotate-reactor 20s linear infinite;
+    }
+
+    .reactor-inner {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      border: 3px solid var(--cyan);
+      box-shadow: 0 0 25px var(--cyan);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: pulse-core 2s ease-in-out infinite alternate;
+    }
+
+    .reactor-core {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fff, var(--cyan) 60%, transparent 100%);
+      box-shadow: 0 0 35px var(--cyan);
+    }
+
+    @keyframes rotate-reactor {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes pulse-core {
+      from { transform: scale(0.95); opacity: 0.8; }
+      to { transform: scale(1.05); opacity: 1; box-shadow: 0 0 35px var(--cyan); }
+    }
+
+    .agent-status-tag {
+      font-family: 'Orbitron', sans-serif;
+      margin-top: 20px;
+      font-size: 18px;
+      letter-spacing: 3px;
+      color: #fff;
+      text-shadow: 0 0 10px var(--cyan);
+    }
+
+    /* Telemetry Gauges */
+    .telemetry-item {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .telemetry-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .progress-bar-bg {
+      height: 8px;
+      background: rgba(0, 243, 255, 0.1);
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid rgba(0, 243, 255, 0.2);
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #00aeff, var(--cyan));
+      box-shadow: 0 0 10px var(--cyan);
+      transition: width 0.5s ease;
+    }
+
+    /* Chat / Terminal Log */
+    .terminal-box {
+      flex: 1;
+      min-height: 220px;
+      max-height: 300px;
+      overflow-y: auto;
+      background: rgba(2, 6, 12, 0.8);
+      border: 1px solid rgba(0, 243, 255, 0.15);
+      border-radius: 8px;
+      padding: 15px;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .terminal-msg.user {
+      color: #ffaa00;
+    }
+
+    .terminal-msg.joni {
+      color: var(--cyan);
+      border-left: 2px solid var(--cyan);
+      padding-left: 8px;
+    }
+
+    .terminal-msg.system {
+      color: #4cd964;
+    }
+
+    /* Controls & Input */
+    .input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .cyber-input {
+      flex: 1;
+      background: rgba(4, 15, 27, 0.9);
+      border: 1px solid var(--border-cyan);
+      border-radius: 6px;
+      color: #fff;
+      padding: 12px 16px;
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 16px;
+      outline: none;
+      transition: 0.3s;
+    }
+
+    .cyber-input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 15px var(--cyan-glow);
+    }
+
+    .cyber-btn {
+      background: rgba(0, 243, 255, 0.1);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      cursor: pointer;
+      transition: 0.3s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .cyber-btn:hover {
+      background: var(--cyan);
+      color: #000;
+      box-shadow: 0 0 20px var(--cyan);
+      transform: translateY(-2px);
+    }
+
+    .cyber-btn.active {
+      background: var(--cyan);
+      color: #000;
+    }
+
+    /* Quick Action Grid */
+    .action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .action-btn {
+      background: rgba(6, 26, 46, 0.6);
+      border: 1px solid rgba(0, 243, 255, 0.2);
+      color: #d1ecff;
+      padding: 12px 8px;
+      border-radius: 6px;
+      font-family: 'Rajdhani', sans-serif;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      text-align: center;
+      transition: 0.3s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .action-btn:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(0, 243, 255, 0.15);
+      box-shadow: 0 0 15px rgba(0, 243, 255, 0.3);
+    }
+
+    .action-btn span.icon {
+      font-size: 20px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>JONI</h1>
+      <span class="badge">AUTONOMOUS HUD</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 15px;">
+      <button class="cyber-btn" onclick="testSound()" style="padding: 6px 12px; font-size: 11px;">🔊 TEST SOUND</button>
+      <button class="cyber-btn" id="lang-btn" onclick="toggleLanguage()" style="padding: 6px 12px; font-size: 11px;">LANG: EN</button>
+      <div class="system-clock" id="live-clock">--:--:--</div>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT COLUMN: System Telemetry & Status -->
+    <div class="hud-card">
+      <div class="card-title">⚡ SYSTEM TELEMETRY</div>
+
+      <div class="telemetry-item">
+        <div class="telemetry-header">
+          <span>CPU USAGE</span>
+          <span id="cpu-val" style="color:var(--cyan);">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="cpu-bar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="telemetry-item">
+        <div class="telemetry-header">
+          <span>RAM USAGE</span>
+          <span id="ram-val" style="color:var(--cyan);">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="ram-bar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="telemetry-item">
+        <div class="telemetry-header">
+          <span>BATTERY / POWER</span>
+          <span id="bat-val" style="color:#4cd964;">Desktop</span>
+        </div>
+      </div>
+
+      <div class="telemetry-item">
+        <div class="telemetry-header">
+          <span>NEURAL ENGINE</span>
+          <span style="color:var(--cyan);">Gemini 3.8 Flash</span>
+        </div>
+      </div>
+
+      <div class="telemetry-item">
+        <div class="telemetry-header">
+          <span>VOICE SYNTHESIS</span>
+          <span style="color:#ffaa00;">ElevenLabs Neural</span>
+        </div>
+      </div>
+
+      <hr style="border: 0; border-top: 1px solid var(--border-cyan); margin: 10px 0;">
+
+      <div class="card-title">🚀 QUICK ACCESS</div>
+      <div class="action-grid">
+        <button class="action-btn" onclick="triggerAction('screenshot')">
+          <span class="icon">📸</span>
+          <span>SCREENSHOT</span>
+        </button>
+        <button class="action-btn" onclick="triggerAction('quotex')">
+          <span class="icon">📈</span>
+          <span>QUOTEX</span>
+        </button>
+        <button class="action-btn" onclick="triggerAction('youtube')">
+          <span class="icon">▶️</span>
+          <span>YOUTUBE</span>
+        </button>
+        <button class="action-btn" onclick="triggerAction('chrome')">
+          <span class="icon">🌐</span>
+          <span>CHROME</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- CENTER COLUMN: Hologram Core & Live Interaction -->
+    <div class="hud-card" style="align-items: center;">
+      <div class="card-title">💠 JONI CORE VISUALIZER</div>
+
+      <div class="core-container">
+        <div class="arc-reactor" id="reactor-ring">
+          <div class="reactor-inner">
+            <div class="reactor-core"></div>
+          </div>
+        </div>
+        <div class="agent-status-tag" id="agent-tag">SYSTEMS ACTIVE</div>
+        <div id="speech-preview" style="font-family:'Orbitron',sans-serif; font-size:13px; color:#ffaa00; min-height:20px; margin-top:8px; letter-spacing:1px; text-shadow:0 0 10px rgba(255,170,0,0.5);"></div>
+      </div>
+
+      <!-- Terminal Output -->
+      <div class="terminal-box" id="terminal-box" style="width: 100%;">
+        <div class="terminal-msg system">[SYSTEM] JONI AI Core Initialized and Connected.</div>
+        <div class="terminal-msg joni">JONI: Good day sir. All PC controls and automation modules are standing by.</div>
+      </div>
+
+      <!-- Command Input -->
+      <div class="input-row" style="width: 100%;">
+        <button class="cyber-btn" id="mic-btn" onclick="toggleVoiceListening()" title="Click to speak (মাইক্রোফোনে কথা বলুন)">
+          <span id="mic-icon">🎙️</span> <span id="mic-text">TALK</span>
+        </button>
+        <input type="text" id="cmd-input" class="cyber-input" placeholder="Say or type command (e.g. 'open youtube', 'system status')..." onkeydown="if(event.key==='Enter') sendCommand()">
+        <button class="cyber-btn" onclick="sendCommand()">EXECUTE</button>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Operations & Status -->
+    <div class="hud-card">
+      <div class="card-title">📊 MODULES & RADAR</div>
+
+      <div style="display:flex; flex-direction:column; gap:12px; font-size:15px;">
+        <div style="display:flex; justify-content:space-between; padding:8px; background:rgba(0,243,255,0.05); border-radius:6px;">
+          <span>🖥️ PC Control</span>
+          <span style="color:#4cd964;">READY</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px; background:rgba(0,243,255,0.05); border-radius:6px;">
+          <span>📈 Forex (MT5)</span>
+          <span style="color:var(--cyan);">CONNECTED</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px; background:rgba(0,243,255,0.05); border-radius:6px;">
+          <span>📘 FB Page</span>
+          <span style="color:#ffaa00;">API STANDBY</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px; background:rgba(0,243,255,0.05); border-radius:6px;">
+          <span>📱 Telegram Bot</span>
+          <span style="color:#ffaa00;">STANDBY</span>
+        </div>
+      </div>
+
+      <hr style="border: 0; border-top: 1px solid var(--border-cyan); margin: 10px 0;">
+      <div class="card-title">💡 SAMPLE PROMPTS</div>
+      <div style="display:flex; flex-direction:column; gap:8px; font-size:13px; color:var(--text-muted);">
+        <div>• <code>open quotex</code> - Launches Quotex Trading</div>
+        <div>• <code>screenshot</code> - Captures full display</div>
+        <div>• <code>price EURUSD</code> - Live currency rate</div>
+        <div>• <code>system status</code> - Hardware telemetry</div>
+        <div>• <code>what can you do?</code> - AI capabilities</div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Live Clock
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('live-clock').innerText = now.toLocaleTimeString();
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // Fetch System Status
+    async function updateStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        
+        const cpuNum = parseInt(data.cpu) || 0;
+        document.getElementById('cpu-val').innerText = data.cpu;
+        document.getElementById('cpu-bar').style.width = cpuNum + '%';
+
+        const ramNum = parseInt(data.ram) || 0;
+        document.getElementById('ram-val').innerText = data.ram.split(' ')[0];
+        document.getElementById('ram-bar').style.width = ramNum + '%';
+
+        document.getElementById('bat-val').innerText = data.battery;
+      } catch (err) {
+        console.log('Status polling...', err);
+      }
+    }
+    setInterval(updateStatus, 3000);
+    updateStatus();
+
+    // Send Command
+    async function sendCommand() {
+      const input = document.getElementById('cmd-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      appendMessage('user', 'YOU: ' + text);
+      input.value = '';
+
+      // Pulse visualizer
+      const reactor = document.getElementById('reactor-ring');
+      reactor.style.boxShadow = '0 0 60px #ff0055, inset 0 0 60px #ff0055';
+      document.getElementById('agent-tag').innerText = 'EXECUTING...';
+
+      try {
+        const res = await fetch('/api/command', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({command: text})
+        });
+        const data = await res.json();
+        appendMessage('joni', 'JONI: ' + data.response);
+        // Browser Audio voice feedback
+        speakInBrowser(data.response.split('\n')[0].substring(0, 150));
+      } catch (err) {
+        appendMessage('system', '[ERROR] Failed to communicate with core.');
+      } finally {
+        setTimeout(() => {
+          reactor.style.boxShadow = '0 0 40px var(--cyan-glow), inset 0 0 40px var(--cyan-glow)';
+          document.getElementById('agent-tag').innerText = 'SYSTEMS ACTIVE';
+        }, 1500);
+      }
+    }
+
+    // Voice Recognition & Audio System
+    let recognition = null;
+    let isListening = false;
+    let currentLang = 'en-US';
+
+    function testSound() {
+      speakInBrowser("Voice synthesizer is online, clear and fully functional, sir.");
+      appendMessage('system', '[SOUND TEST] Playing test voice through browser speakers...');
+    }
+
+    function toggleLanguage() {
+      if (currentLang === 'en-US') {
+        currentLang = 'bn-BD';
+        document.getElementById('lang-btn').innerText = 'LANG: BN';
+        appendMessage('system', '[LANG] Speech Recognition set to Bengali (বাংলা).');
+      } else {
+        currentLang = 'en-US';
+        document.getElementById('lang-btn').innerText = 'LANG: EN';
+        appendMessage('system', '[LANG] Speech Recognition set to English.');
+      }
+      if (recognition) {
+        recognition.lang = currentLang;
+      }
+    }
+
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = currentLang;
+
+      recognition.onstart = function() {
+        isListening = true;
+        const btn = document.getElementById('mic-btn');
+        btn.classList.add('active');
+        btn.style.boxShadow = '0 0 25px #00f3ff';
+        btn.style.borderColor = '#00f3ff';
+        btn.style.color = '#000';
+        btn.style.background = '#00f3ff';
+        document.getElementById('mic-text').innerText = 'MIC ON';
+        document.getElementById('agent-tag').innerText = 'LISTENING TO YOU...';
+        document.getElementById('reactor-ring').style.boxShadow = '0 0 50px #00f3ff, inset 0 0 50px #00f3ff';
+        document.getElementById('speech-preview').innerText = 'Listening for your voice...';
+      };
+
+      recognition.onresult = function(event) {
+        let interimTranscript = '';
+        let finalTranscript = '';
+
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          if (event.results[i].isFinal) {
+            finalTranscript += event.results[i][0].transcript;
+          } else {
+            interimTranscript += event.results[i][0].transcript;
+          }
+        }
+
+        if (interimTranscript) {
+          document.getElementById('speech-preview').innerText = 'Hearing: "' + interimTranscript + '"';
+        }
+
+        if (finalTranscript.trim()) {
+          document.getElementById('speech-preview').innerText = 'Heard: "' + finalTranscript + '"';
+          document.getElementById('cmd-input').value = finalTranscript.trim();
+          sendCommand();
+        }
+      };
+
+      recognition.onerror = function(event) {
+        console.error('Speech error:', event.error);
+        if (event.error === 'not-allowed') {
+          appendMessage('system', '[MIC BLOCKED] Please click the Lock icon in browser URL bar and allow Microphone.');
+          stopListening();
+        }
+      };
+
+      recognition.onend = function() {
+        if (isListening) {
+          try {
+            recognition.start(); // Auto-keep listening while toggle is ON
+          } catch(e) {
+            stopListening();
+          }
+        }
+      };
+    }
+
+    function toggleVoiceListening() {
+      if (!recognition) {
+        alert('Voice recognition is not supported in this browser. Please open in Google Chrome or Microsoft Edge.');
+        return;
+      }
+      if (isListening) {
+        isListening = false;
+        recognition.stop();
+        stopListening();
+      } else {
+        try {
+          isListening = true;
+          recognition.lang = currentLang;
+          recognition.start();
+        } catch (e) {
+          console.log(e);
+        }
+      }
+    }
+
+    function stopListening() {
+      isListening = false;
+      const btn = document.getElementById('mic-btn');
+      btn.classList.remove('active');
+      btn.style.boxShadow = '';
+      btn.style.borderColor = '';
+      btn.style.color = '';
+      btn.style.background = '';
+      document.getElementById('mic-text').innerText = 'TALK';
+      document.getElementById('agent-tag').innerText = 'SYSTEMS ACTIVE';
+      document.getElementById('speech-preview').innerText = '';
+      document.getElementById('reactor-ring').style.boxShadow = '0 0 40px var(--cyan-glow), inset 0 0 40px var(--cyan-glow)';
+    }
+
+    // Browser TTS Voice Speaker
+    function speakInBrowser(text) {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1.0;
+        utterance.pitch = 0.95;
+        // Select an English or natural voice if present
+        const voices = window.speechSynthesis.getVoices();
+        const preferred = voices.find(v => v.lang.includes('en') && (v.name.includes('Natural') || v.name.includes('Google') || v.name.includes('David')));
+        if (preferred) utterance.voice = preferred;
+        window.speechSynthesis.speak(utterance);
+      }
+    }
+
+    // Trigger Quick Action
+    async function triggerAction(action) {
+      appendMessage('user', 'TRIGGERED: ' + action.toUpperCase());
+      try {
+        const res = await fetch('/api/action/' + action, {method: 'POST'});
+        const data = await res.json();
+        appendMessage('joni', 'JONI: ' + data.result);
+        speakInBrowser(data.result.split('\n')[0].substring(0, 100));
+      } catch (err) {
+        appendMessage('system', '[ERROR] Action trigger failed.');
+      }
+    }
+
+    function appendMessage(role, text) {
+      const box = document.getElementById('terminal-box');
+      const div = document.createElement('div');
+      div.className = 'terminal-msg ' + role;
+      div.innerText = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+  </script>
+</body>
+</html>
