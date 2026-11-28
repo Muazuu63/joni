@@ -564,20 +564,16 @@
           body: JSON.stringify({command: text})
         });
         const data = await res.json();
+        
+        // 1. INSTANT: Render text to screen immediately!
         appendMessage('joni', 'JONI: ' + data.response);
-        // Play ElevenLabs Neural Voice directly in browser
-        if (data.audio_base64) {
-          try {
-            const snd = new Audio("data:audio/mp3;base64," + data.audio_base64);
-            snd.play().catch(e => {
-              console.log('Autoplay policy, falling back:', e);
-              speakInBrowser(data.response.split('\n')[0].substring(0, 150));
-            });
-          } catch(err) {
-            speakInBrowser(data.response.split('\n')[0].substring(0, 150));
-          }
-        } else {
-          speakInBrowser(data.response.split('\n')[0].substring(0, 150));
+
+        // 2. Stream audio in background without blocking
+        if (data.summary) {
+          const snd = new Audio('/api/audio?text=' + encodeURIComponent(data.summary));
+          snd.play().catch(e => {
+            speakInBrowser(data.summary);
+          });
         }
       } catch (err) {
         appendMessage('system', '[ERROR] Failed to communicate with core.');
@@ -736,11 +732,9 @@
         const res = await fetch('/api/action/' + action, {method: 'POST'});
         const data = await res.json();
         appendMessage('joni', 'JONI: ' + data.result);
-        if (data.audio_base64) {
-          const snd = new Audio("data:audio/mp3;base64," + data.audio_base64);
-          snd.play().catch(e => speakInBrowser(data.result.split('\n')[0].substring(0, 100)));
-        } else {
-          speakInBrowser(data.result.split('\n')[0].substring(0, 100));
+        if (data.summary) {
+          const snd = new Audio('/api/audio?text=' + encodeURIComponent(data.summary));
+          snd.play().catch(e => speakInBrowser(data.summary));
         }
       } catch (err) {
         appendMessage('system', '[ERROR] Action trigger failed.');

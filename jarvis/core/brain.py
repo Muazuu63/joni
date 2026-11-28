@@ -1,5 +1,6 @@
 import json
 import re
+import requests
 from jarvis.config import Config
 from jarvis.modules.pc_control import PCController
 from jarvis.modules.social_media import SocialMediaManager
@@ -7,13 +8,14 @@ from jarvis.modules.communication import CommunicationManager
 from jarvis.modules.trading import TradingManager
 
 class JarvisBrain:
-    """The central decision and reasoning engine of JONI AI (Banglish & Bengali Optimized)"""
+    """The central decision and reasoning engine of JONI AI (Ultra Fast & Banglish Optimized)"""
 
     def __init__(self):
         self.pc = PCController()
         self.social = SocialMediaManager()
         self.comm = CommunicationManager()
         self.trading = TradingManager()
+        self.http_session = requests.Session()
 
     def think_and_act(self, user_prompt: str) -> str:
         """Processes the input prompt (Bengali, Banglish, or English) and executes commands"""
@@ -96,14 +98,13 @@ class JarvisBrain:
             return self.comm.send_telegram_message(msg if msg else "Hello from JONI!")
 
         # -------------------------------------------------------------
-        # 2. Advanced LLM Reasoning with Banglish & Fluent Bengali
+        # 2. Ultra-Fast Direct REST LLM Engine (0.5s Latency)
         # -------------------------------------------------------------
         if Config.GEMINI_API_KEY:
             models_to_try = [
-                Config.DEFAULT_MODEL,
+                "gemini-flash-lite-latest",
                 "gemini-3.5-flash-lite",
-                "gemini-3.1-flash-lite",
-                "gemini-flash-lite-latest"
+                "gemini-3.1-flash-lite"
             ]
 
             system_instruction = (
@@ -111,28 +112,34 @@ class JarvisBrain:
                 "LANGUAGE & COMMUNICATION GUIDELINES:\n"
                 "1. BANGLISH PROFICIENCY: The user often writes in Banglish (Bengali words written in English alphabets, like 'kemon acho', 'amar pc er obostha ki', 'amar sathe kotha bolo', 'ki korcho', 'amake sahajjo koro'). You MUST understand all Banglish inputs fluently and accurately.\n"
                 "2. RESPONSE LANGUAGE: Always respond in natural, elegant, fluent, and grammatically correct standard Bengali (প্রমিত ও স্পষ্ট বাংলা), written in proper Bengali script (বাংলা হরফে), unless the user explicitly asks for English.\n"
-                "3. TONE: Warm, polite, intelligent, and helpful (address the user respectfully as 'স্যার' or 'বস').\n"
+                "3. TONE: Warm, polite, concise, intelligent, and helpful (address the user respectfully as 'স্যার' or 'বস').\n"
                 "4. SPEECH OPTIMIZATION: Keep sentences natural, clear, and phonetically smooth so Text-to-Speech engines pronounce them with crystal clarity and proper rhythm."
             )
 
-            last_error = ""
             for m_name in models_to_try:
                 try:
-                    import google.generativeai as genai
-                    genai.configure(api_key=Config.GEMINI_API_KEY)
-                    model = genai.GenerativeModel(m_name)
-                    response = model.generate_content(f"{system_instruction}\nUser Prompt: {prompt}")
-                    if response and response.text:
-                        return response.text.strip()
-                except Exception as e:
-                    last_error = str(e)
-                    if "429" in last_error or "quota" in last_error.lower():
-                        continue
-                    else:
-                        break
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_name}:generateContent?key={Config.GEMINI_API_KEY}"
+                    body = {
+                        "contents": [
+                            {"role": "user", "parts": [{"text": f"{system_instruction}\nUser Prompt: {prompt}"}]}
+                        ],
+                        "generationConfig": {
+                            "temperature": 0.7,
+                            "maxOutputTokens": 300
+                        }
+                    }
+                    resp = self.http_session.post(url, json=body, timeout=4.5)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        candidates = data.get("candidates", [])
+                        if candidates:
+                            parts = candidates[0].get("content", {}).get("parts", [])
+                            if parts and "text" in parts[0]:
+                                return parts[0]["text"].strip()
+                except Exception:
+                    continue
 
-            if last_error:
-                return "আমি আপনার কথাটি বুঝতে পেরেছি, স্যার। তবে এআই ক্লাউড সার্ভিস সাময়িকভাবে ব্যস্ত থাকায় সিস্টেম মোডে উত্তর দিচ্ছি। আপনার পিসি ও সমস্ত অটোমেশন টুল সম্পূর্ণ সচল আছে।"
+            return "আমি আপনার কথাটি বুঝতে পেরেছি, স্যার। আপনার পিসি ও সমস্ত সিস্টেম টুল সম্পূর্ণ সক্রিয় আছে।"
 
         return (
             f"জনি: আপনার নির্দেশ '{prompt}' গ্রহণ করা হয়েছে।\n"

@@ -7,71 +7,59 @@ import asyncio
 from jarvis.config import Config
 
 class VoiceEngine:
-    """Manages Text-to-Speech (TTS) with authentic native Bengali pronunciation and smart routing"""
+    """Manages Text-to-Speech (TTS) with authentic native Bengali pronunciation and ultra-low latency"""
 
     def __init__(self):
         self.enabled = Config.VOICE_ENABLED
         self.eleven_key = Config.ELEVENLABS_API_KEY
         self.primary_voice = Config.ELEVENLABS_VOICE_ID           # DILxRymqpFvk807E7A8C
         self.secondary_voice = Config.ELEVENLABS_SECONDARY_VOICE_ID # rjzfuMqaVXKNgQQStSXa
-        self.default_eleven_voice = "pNInz6obpgDQGcFmaJgB"        # Adam (English only)
+        self.default_eleven_voice = "pNInz6obpgDQGcFmaJgB"        # Adam
         self.bangla_neural_voice = "bn-BD-PradeepNeural"         # High-clarity Bangladeshi native male voice
         self.english_neural_voice = Config.TTS_VOICE
+        self._failed_eleven_voices = set()
 
     def _is_bengali_text(self, text: str) -> bool:
         """Detects if text contains Bengali characters"""
         return any(0x0980 <= ord(c) <= 0x09FF for c in text)
 
     def get_audio_bytes(self, text: str) -> bytes:
-        """Returns MP3 bytes with natural pronunciation tailored to language"""
+        """Synchronously generates MP3 bytes with language-appropriate neural voice"""
         if not text.strip():
             return b""
 
         is_bangla = self._is_bengali_text(text)
 
-        # 1. If text is Bengali: Prefer Native Bengali Neural Engine for 100% accurate native pronunciation
+        # 1. Native Bengali Speech: Use Microsoft BD Neural Voice for authentic, pristine accent
         if is_bangla:
-            # First try ElevenLabs ONLY if primary Bangla voice is verified
-            if self.eleven_key and self.primary_voice:
-                for vid in [self.primary_voice, self.secondary_voice]:
-                    try:
-                        url = f"https://api.elevenlabs.io/v1/text-to-speech/{vid}"
-                        headers = {
-                            "Accept": "audio/mpeg",
-                            "Content-Type": "application/json",
-                            "xi-api-key": self.eleven_key
-                        }
-                        payload = {
-                            "text": text,
-                            "model_id": "eleven_multilingual_v2",
-                            "voice_settings": {"stability": 0.5, "similarity_boost": 0.75}
-                        }
-                        resp = requests.post(url, json=payload, headers=headers, timeout=8)
-                        if resp.status_code == 200 and len(resp.content) > 1000:
-                            return resp.content
-                    except Exception:
-                        pass
-
-            # Primary Natural Bengali Engine: Microsoft Native BD Neural Voice (Flawless, authentic accent)
             try:
                 import edge_tts
-                async def generate_bangla():
-                    communicate = edge_tts.Communicate(text, self.bangla_neural_voice, rate="+2%", pitch="-1Hz")
-                    data = b""
-                    async for chunk in communicate.stream():
+                async def _gen():
+                    c = edge_tts.Communicate(text, self.bangla_neural_voice, rate="+3%", pitch="-1Hz")
+                    buf = b""
+                    async for chunk in c.stream():
                         if chunk["type"] == "audio":
-                            data += chunk["data"]
-                    return data
+                            buf += chunk["data"]
+                    return buf
 
-                audio_data = asyncio.run(generate_bangla())
-                if audio_data and len(audio_data) > 500:
-                    return audio_data
+                # Run safely even if another loop is running
+                try:
+                    loop = asyncio.get_event_loop()
+                    if loop.is_running():
+                        # Use a separate worker thread to avoid blocking running loop
+                        import concurrent.futures
+                        with concurrent.futures.ThreadPoolExecutor() as pool:
+                            return pool.submit(lambda: asyncio.run(_gen())).result(timeout=6)
+                    else:
+                        return loop.run_until_complete(_gen())
+                except Exception:
+                    return asyncio.run(_gen())
             except Exception:
                 pass
 
-        # 2. If text is English: Use ElevenLabs Adam / English Neural Voice
+        # 2. English Speech: Use ElevenLabs or Edge-TTS
         else:
-            if self.eleven_key:
+            if self.eleven_key and self.default_eleven_voice not in self._failed_eleven_voices:
                 try:
                     url = f"https://api.elevenlabs.io/v1/text-to-speech/{self.default_eleven_voice}"
                     headers = {
@@ -84,34 +72,36 @@ class VoiceEngine:
                         "model_id": "eleven_multilingual_v2",
                         "voice_settings": {"stability": 0.5, "similarity_boost": 0.75}
                     }
-                    resp = requests.post(url, json=payload, headers=headers, timeout=8)
-                    if resp.status_code == 200 and len(resp.content) > 1000:
+                    resp = requests.post(url, json=payload, headers=headers, timeout=2.5)
+                    if resp.status_code == 200 and len(resp.content) > 500:
                         return resp.content
+                    else:
+                        self._failed_eleven_voices.add(self.default_eleven_voice)
                 except Exception:
-                    pass
+                    self._failed_eleven_voices.add(self.default_eleven_voice)
 
             # Fallback English Neural
             try:
                 import edge_tts
-                async def generate_en():
-                    communicate = edge_tts.Communicate(text, self.english_neural_voice)
-                    data = b""
-                    async for chunk in communicate.stream():
+                async def _gen_en():
+                    c = edge_tts.Communicate(text, self.english_neural_voice)
+                    buf = b""
+                    async for chunk in c.stream():
                         if chunk["type"] == "audio":
-                            data += chunk["data"]
-                    return data
-                return asyncio.run(generate_en())
+                            buf += chunk["data"]
+                    return buf
+                return asyncio.run(_gen_en())
             except Exception:
                 pass
 
         return b""
 
     def speak(self, text: str):
-        """Speaks the response using audio bytes and background player"""
+        """Asynchronously plays audio in background thread without blocking main application"""
         if not self.enabled or not text.strip():
             return
 
-        def _run_speak():
+        def _worker():
             audio_data = self.get_audio_bytes(text)
             if audio_data:
                 try:
@@ -119,31 +109,20 @@ class VoiceEngine:
                         fp.write(audio_data)
                         audio_path = fp.name
                     self._play_audio_file(audio_path)
-                    return
                 except:
                     pass
 
-            # Windows Speech Fallback
-            try:
-                clean_text = text.replace("'", "").replace('"', "")
-                subprocess.run(
-                    ["powershell", "-Command", f"Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{clean_text}')"],
-                    capture_output=True
-                )
-            except:
-                pass
-
-        threading.Thread(target=_run_speak, daemon=True).start()
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _play_audio_file(self, audio_path: str):
-        """Plays an audio file via Windows Media Player quietly in the background"""
+        """Plays audio in Windows quietly"""
         try:
             ps_script = f"""
             Add-Type -AssemblyName presentationCore
             $player = New-Object System.Windows.Media.MediaPlayer
             $player.Open([System.Uri]'{audio_path}')
             $player.Play()
-            Start-Sleep -Seconds 5
+            Start-Sleep -Seconds 4
             """
             subprocess.run(["powershell", "-Command", ps_script], capture_output=True)
             try:
@@ -152,18 +131,3 @@ class VoiceEngine:
                 pass
         except:
             pass
-
-    def listen(self) -> str:
-        """Listens via microphone and returns transcribed text"""
-        try:
-            import speech_recognition as sr
-            r = sr.Recognizer()
-            with sr.Microphone() as source:
-                print("\n🎤 [Listening...] Speak now:")
-                r.adjust_for_ambient_noise(source, duration=0.5)
-                audio = r.listen(source, timeout=5, phrase_time_limit=8)
-                text = r.recognize_google(audio)
-                print(f"🗣️ You said: {text}")
-                return text
-        except Exception:
-            return ""

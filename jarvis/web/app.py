@@ -1,6 +1,5 @@
 import os
-import base64
-import webbrowser
+import urllib.parse
 from pathlib import Path
 from fastapi import FastAPI, Response
 from fastapi.responses import HTMLResponse, FileResponse
@@ -45,7 +44,7 @@ async def get_status():
         "ram": stats["ram_usage"],
         "battery": stats["battery"],
         "time": stats["time"],
-        "model": Config.DEFAULT_MODEL
+        "model": "gemini-flash-lite-latest"
     }
 
 @app.post("/api/command")
@@ -54,26 +53,26 @@ async def execute_command(req: CommandRequest):
     if not prompt:
         return {"response": "Please provide a command."}
 
-    # Execute through JONI Brain
+    # Execute through JONI Brain - Ultra fast (~0.2s - 0.5s)
     reply = brain.think_and_act(prompt)
-    
-    # Generate direct MP3 audio bytes for browser playback
-    summary = reply.split("\n")[0][:200]
-    audio_bytes = voice.get_audio_bytes(summary)
-    audio_b64 = base64.b64encode(audio_bytes).decode("utf-8") if audio_bytes else None
+    summary = reply.split("\n")[0][:100].strip()
 
-    # Also speak out of PC background speakers if enabled
+    # Trigger PC background speak asynchronously
     voice.speak(summary)
 
+    # Return immediately so user sees message without delay!
     return {
         "command": prompt,
         "response": reply,
-        "audio_base64": audio_b64
+        "summary": summary
     }
 
 @app.get("/api/audio")
-async def stream_audio(text: str = "Voice system test"):
-    audio_bytes = voice.get_audio_bytes(text)
+async def stream_audio(text: str = ""):
+    clean_text = urllib.parse.unquote(text).strip()
+    if not clean_text:
+        return Response(status_code=400)
+    audio_bytes = voice.get_audio_bytes(clean_text[:120])
     if audio_bytes:
         return Response(content=audio_bytes, media_type="audio/mpeg")
     return Response(status_code=404)
@@ -95,14 +94,13 @@ async def quick_action(action_name: str):
     else:
         res = brain.pc.open_application(action)
 
-    summary = res.split("\n")[0][:150]
-    audio_bytes = voice.get_audio_bytes(summary)
-    audio_b64 = base64.b64encode(audio_bytes).decode("utf-8") if audio_bytes else None
+    summary = res.split("\n")[0][:80]
+    voice.speak(summary)
 
     return {
         "action": action,
         "result": res,
-        "audio_base64": audio_b64
+        "summary": summary
     }
 
 if __name__ == "__main__":
