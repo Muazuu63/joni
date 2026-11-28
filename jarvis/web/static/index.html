@@ -572,12 +572,9 @@
         // 1. INSTANT: Render text to screen immediately!
         appendMessage('joni', 'JONI: ' + data.response);
 
-        // 2. Stream audio in background without blocking
+        // 2. Play clean single-stream audio (Zero Double Sound/Echo)
         if (data.summary) {
-          const snd = new Audio('/api/audio?text=' + encodeURIComponent(data.summary));
-          snd.play().catch(e => {
-            speakInBrowser(data.summary);
-          });
+          playSingleAudio(data.summary);
         }
       } catch (err) {
         appendMessage('system', '[ERROR] Failed to communicate with core.');
@@ -589,17 +586,37 @@
       }
     }
 
-    // Voice Recognition & Audio System
+    // Voice Recognition & Audio System (Single-Stream Zero-Echo)
     let recognition = null;
     let isListening = false;
     let currentLang = 'en-US';
+    let activeAudio = null;
+
+    function playSingleAudio(text) {
+      if (!text || !text.trim()) return;
+
+      // 1. Stop any previously playing audio immediately
+      if (activeAudio) {
+        try {
+          activeAudio.pause();
+          activeAudio.currentTime = 0;
+        } catch(e) {}
+        activeAudio = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      // 2. Play only ONE audio stream
+      activeAudio = new Audio('/api/audio?text=' + encodeURIComponent(text));
+      activeAudio.play().catch(e => {
+        speakInBrowser(text);
+      });
+    }
 
     function testSound() {
       appendMessage('system', '[SOUND TEST] Playing voice synthesis test...');
-      const audio = new Audio('/api/audio?text=' + encodeURIComponent('Voice synthesizer is online, clear and fully functional, sir.'));
-      audio.play().catch(e => {
-        speakInBrowser("Voice synthesizer is online, clear and fully functional, sir.");
-      });
+      playSingleAudio('Voice synthesizer is online, clear and fully functional, sir.');
     }
 
     function toggleLanguage() {

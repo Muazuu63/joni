@@ -65,13 +65,10 @@ async def execute_command(req: CommandRequest):
     # Execute through JONI Brain - Ultra fast (~0.2s - 0.5s)
     reply = brain.think_and_act(prompt)
     
-    # Speak full natural content (up to 350 chars), not just 1 line!
+    # Clean natural content for speech (Single-stream browser audio)
     summary = clean_spoken_text(reply, max_chars=350)
 
-    # Trigger PC background speak asynchronously
-    voice.speak(summary)
-
-    # Return immediately so user sees message without delay!
+    # Return immediately so user sees message and browser plays single audio stream!
     return {
         "command": prompt,
         "response": reply,
@@ -107,7 +104,6 @@ async def quick_action(action_name: str):
         res = brain.pc.open_application(action)
 
     summary = clean_spoken_text(res, max_chars=350)
-    voice.speak(summary)
 
     return {
         "action": action,
