@@ -6,6 +6,7 @@ from jarvis.modules.pc_control import PCController
 from jarvis.modules.social_media import SocialMediaManager
 from jarvis.modules.communication import CommunicationManager
 from jarvis.modules.trading import TradingManager
+from jarvis.modules.screen_analyzer import ScreenAnalyzer
 
 class JarvisBrain:
     """The central decision and reasoning engine of JONI AI (Ultra Fast & Banglish Optimized)"""
@@ -15,6 +16,7 @@ class JarvisBrain:
         self.social = SocialMediaManager()
         self.comm = CommunicationManager()
         self.trading = TradingManager()
+        self.vision = ScreenAnalyzer()
         self.http_session = requests.Session()
 
     def think_and_act(self, user_prompt: str) -> str:
@@ -81,6 +83,10 @@ class JarvisBrain:
             return self.social.get_youtube_channel_stats(channel_id)
 
         # Trading (Forex & Quotex)
+        if any(w in lower_prompt for w in ["chart", "candlestick", "signal", "quotex analysis", "market analysis"]):
+            if any(w in lower_prompt for w in ["analyse", "analysis", "dekho", "dekhe", "porte", "pore", "signal", "bolche", "kemon"]):
+                return self.vision.analyze_live_chart("Quotex")
+
         if any(w in lower_prompt for w in ["forex", "mt5", "trading balance", "trade", "forex obostha"]):
             return self.trading.check_forex_status()
 

@@ -47,6 +47,15 @@ async def get_status():
         "model": "gemini-flash-lite-latest"
     }
 
+def clean_spoken_text(text: str, max_chars: int = 350) -> str:
+    """Cleans markdown formatting and produces continuous spoken speech without cutting off at line 1"""
+    import re
+    cleaned = re.sub(r"[#*`_~]", "", text)
+    cleaned = re.sub(r"\[.*?\]\(.*?\)", "", cleaned)
+    cleaned = cleaned.replace("•", "").replace("\n-", ", ").replace("\n", " ")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned[:max_chars]
+
 @app.post("/api/command")
 async def execute_command(req: CommandRequest):
     prompt = req.command.strip()
@@ -55,7 +64,9 @@ async def execute_command(req: CommandRequest):
 
     # Execute through JONI Brain - Ultra fast (~0.2s - 0.5s)
     reply = brain.think_and_act(prompt)
-    summary = reply.split("\n")[0][:100].strip()
+    
+    # Speak full natural content (up to 350 chars), not just 1 line!
+    summary = clean_spoken_text(reply, max_chars=350)
 
     # Trigger PC background speak asynchronously
     voice.speak(summary)
@@ -72,15 +83,16 @@ async def stream_audio(text: str = ""):
     clean_text = urllib.parse.unquote(text).strip()
     if not clean_text:
         return Response(status_code=400)
-    audio_bytes = voice.get_audio_bytes(clean_text[:120])
+    audio_bytes = voice.get_audio_bytes(clean_text[:350])
     if audio_bytes:
         return Response(content=audio_bytes, media_type="audio/mpeg")
     return Response(status_code=404)
-
 @app.post("/api/action/{action_name}")
 async def quick_action(action_name: str):
     action = action_name.lower()
-    if action == "screenshot":
+    if action in ["chart", "chart_analysis"]:
+        res = brain.vision.analyze_live_chart("Quotex")
+    elif action == "screenshot":
         res = brain.pc.take_screenshot()
     elif action == "youtube":
         res = brain.pc.open_application("youtube")
@@ -94,7 +106,7 @@ async def quick_action(action_name: str):
     else:
         res = brain.pc.open_application(action)
 
-    summary = res.split("\n")[0][:80]
+    summary = clean_spoken_text(res, max_chars=350)
     voice.speak(summary)
 
     return {
