@@ -82,9 +82,9 @@ class JarvisBrain:
             channel_id = parts[-1] if len(parts) > 2 else "UC_x5XG1OV2P6uZZ5FSM9Ttw"
             return self.social.get_youtube_channel_stats(channel_id)
 
-        # Trading (Forex & Quotex)
-        if any(w in lower_prompt for w in ["chart", "candlestick", "signal", "quotex analysis", "market analysis"]):
-            if any(w in lower_prompt for w in ["analyse", "analysis", "dekho", "dekhe", "porte", "pore", "signal", "bolche", "kemon"]):
+        # Trading (Quotex, Live Chart Vision & Technical Analysis)
+        if "quotex" in lower_prompt or any(w in lower_prompt for w in ["chart", "candlestick", "signal", "quotex analysis", "market analysis", "tradingview"]):
+            if any(w in lower_prompt for w in ["analyse", "analysis", "dekho", "dekhe", "porte", "pore", "signal", "bolche", "kemon", "open", "live", "ki obostha", "check", "parbe"]):
                 return self.vision.analyze_live_chart("Quotex")
 
         if any(w in lower_prompt for w in ["forex", "mt5", "trading balance", "trade", "forex obostha"]):

@@ -69,6 +69,15 @@ class PCController:
     def take_screenshot(self, save_path: str = None) -> str:
         """Takes a full screen screenshot"""
         try:
+            import ctypes
+            try:
+                user32 = ctypes.windll.user32
+                hdesk = user32.OpenDesktopW("Default", 0, False, 0x10000000)
+                if hdesk:
+                    user32.SetThreadDesktop(hdesk)
+            except Exception:
+                pass
+
             import pyautogui
             if not save_path:
                 docs = Path.home() / "Pictures"
